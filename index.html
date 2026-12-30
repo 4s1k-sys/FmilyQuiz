@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Family Battle 2027</title>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;800&family=Prata&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0B18;--bg2:#151529;--gold:#D6AC54;--hi:#F5D47C;--mute:#A6A6BA;--red:#C22F2B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:radial-gradient(80% 50% at 50% 0,#27224a,#0000) fixed,var(--bg);color:#fff;font:17px/1.45 'Golos Text',system-ui,sans-serif;padding:env(safe-area-inset-top) 16px calc(70px + env(safe-area-inset-bottom))}
+canvas{position:fixed;inset:0;pointer-events:none;z-index:9}
+main{max-width:760px;margin:auto;padding-top:24px;display:flex;flex-direction:column;align-items:center;gap:20px;text-align:center}
+main.tv{max-width:1500px;padding-top:2vh;font-size:max(17px,1.5vw)}
+h1,h2,h3{font-family:Prata,Georgia,serif;font-weight:400;line-height:1.15;overflow-wrap:anywhere;text-wrap:balance}
+h1{font-size:clamp(46px,11vw,120px);color:var(--hi);text-shadow:0 4px 0 #6b4f17,0 0 50px #d6ac5466}
+h2{font-size:clamp(24px,4vw,4em)}
+h3{font-size:1.5em;color:var(--hi);min-height:1.2em}
+.sub{color:var(--mute)}
+.motto{font:1.15em Prata,serif;color:var(--gold);border-block:3px double var(--gold);padding:8px 20px}
+a{color:var(--hi)}
+button,input{font:600 18px 'Golos Text',system-ui,sans-serif;border-radius:6px}
+button{cursor:pointer;border:0;background:linear-gradient(#fbe7a6,#caa04a);color:#241a04;padding:14px 26px;box-shadow:0 5px 0 #6b4f17}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #6b4f17}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button.line{background:var(--bg2);color:var(--hi);box-shadow:inset 0 0 0 1px #d6ac5477}
+button.mini{font-size:15px;padding:7px 12px}
+input{width:min(100%,320px);background:var(--bg2);border:1px solid var(--gold);color:#fff;padding:14px;text-align:center}
+.bar{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}
+.board{--a:#fff0b8;--b:#6a5322;width:100%;padding:22px;border-radius:34px;background:radial-gradient(circle at 25% 25%,var(--a) 0 4px,#0000 6px),radial-gradient(circle at 75% 75%,var(--a) 0 4px,#0000 6px),radial-gradient(circle at 75% 25%,var(--b) 0 4px,#0000 6px),radial-gradient(circle at 25% 75%,var(--b) 0 4px,#0000 6px),#241b0a;background-size:44px 44px;background-repeat:round;box-shadow:0 0 0 2px var(--gold),0 30px 70px #000b}
+.board>div{background:var(--bg2);border:2px solid var(--gold);border-radius:16px;padding:clamp(20px,5vw,60px) 16px;min-height:30vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.live{animation:blink .7s steps(1) infinite}
+@keyframes blink{50%{--a:#6a5322;--b:#fff0b8}}
+.lit{--b:#fff0b8}
+.pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+.timer{font:2.6em Prata,serif;color:var(--mute)}
+.timer.hot{color:#ff7466}
+.buzz{width:min(70vw,300px);height:min(70vw,300px);border-radius:50%;border:14px solid var(--gold);outline:6px solid #4a3815;background:radial-gradient(circle at 35% 28%,#ff9d90,var(--red) 42%,#560d0c);color:#fff;font-weight:800;font-size:42px;box-shadow:0 18px 0 #38090a,0 0 80px #d6ac5455;margin-bottom:24px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.buzz:active{transform:translateY(14px);box-shadow:0 4px 0 #38090a}
+.buzz:disabled{opacity:1;filter:grayscale(1) brightness(.55)}
+.buzz.won{filter:none;background:radial-gradient(circle at 35% 28%,#fffbe8,var(--hi) 42%,#8d661b);color:#241a04}
+.phone .board>div{min-height:0;padding:20px 14px}
+.lb{position:relative;width:100%;max-width:620px;text-align:left}
+.row{position:absolute;left:0;right:0;height:54px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--bg2);border-bottom:1px solid #d6ac5433;transition:transform .8s cubic-bezier(.3,1.3,.5,1)}
+.row i{font:22px Prata,serif;width:26px;color:var(--gold)}
+.row span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row b{font:400 26px Prata,serif;color:var(--hi)}
+.row.top{background:linear-gradient(90deg,#4a3915,var(--bg2));box-shadow:inset 4px 0 var(--hi)}
+.qr{background:#fff;padding:14px;border:8px solid var(--gold);border-radius:12px}
+.list{display:grid;gap:8px;width:100%}
+.list button{text-align:left;font-weight:400}
+.podium{display:flex;align-items:flex-end;gap:8px;width:100%}
+.podium div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:16px 4px;height:210px;background:linear-gradient(#332c55,var(--bg2));border-top:5px solid var(--mute);animation:pop .8s .4s both}
+.podium span{font-size:46px}
+.podium b{overflow-wrap:anywhere}
+.podium em{font:30px Prata,serif;color:var(--hi)}
+.podium .p0{height:290px;background:linear-gradient(#745a18,var(--bg2));border-color:var(--hi);animation-delay:1.4s}
+.podium .p1{height:245px;animation-delay:.9s}
+.sound{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:10}
+.splash{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#0B0B18f2;pointer-events:none;animation:splash 2s both}
+@keyframes splash{0%{opacity:0;transform:scale(1.25)}15%,80%{opacity:1;transform:none}100%{opacity:0}}
+body.offline::after{content:'Нет связи с сервером, переподключаемся…';position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:11;background:var(--red);padding:6px;text-align:center}
+details{width:100%;max-width:620px}summary{cursor:pointer;color:var(--hi);padding:10px}details>*{margin-top:10px}
+select{font:inherit;padding:10px;background:var(--bg2);color:#fff;border:1px solid var(--gold);border-radius:6px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas></canvas>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module">
+import htm from 'https://cdn.jsdelivr.net/npm/htm@3.1.1/+esm';
+
+// ВСТАВЬТЕ СВОИ ДАННЫЕ из настроек API проекта Supabase (service_role сюда нельзя)
+const SUPABASE_URL = 'https://yqlxoeviutbjqumiotjs.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_3oxFz-i9CRqx-mL49Ut6CA_bZPKuOrl';
+
+const {useState,useEffect,useRef,Fragment}=React, html=htm.bind(React.createElement);
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const AVATARS=['🎅','⛄','🦌','🐐','🎄','🦊','🐧','🍊','⭐','🎁'];
+const ERR={ROOM_NOT_FOUND:'Комнаты с таким кодом нет. Проверьте цифры.',ROOM_FULL:'В комнате уже 10 игроков.',GAME_ALREADY_STARTED:'Игра уже началась.',HOST_CANNOT_PLAY:'Это устройство ведущего. Играйте с другого телефона.'};
+const HINTS=[['duplicate','Это имя уже занято. Выберите другое.'],['Anonymous sign-ins are disabled','В Supabase не включён анонимный вход (шаг 2 инструкции).'],['Could not find the function','База не настроена: выполните setup.sql (шаг 3).'],['Invalid API key','Неверный ключ. Проверьте SUPABASE_KEY в index.html.'],['rate limit','Supabase временно ограничил входы. Увеличьте лимит (см. инструкцию).'],['Failed to fetch','Нет связи. Проверьте интернет и SUPABASE_URL.']];
+const ok=({data,error})=>{if(!error)return data;alert(ERR[error.message]||HINTS.find(h=>error.message.includes(h[0]))?.[1]||error.message);throw error};
+const rpc=(f,a)=>sb.rpc(f,a).then(ok);
+const auth=async()=>{if(!(await sb.auth.getSession()).data.session)ok(await sb.auth.signInAnonymously())};
+const ranked=ps=>[...ps].sort((a,b)=>b.total_score-a.total_score);
+
+// Звуки без файлов
+let muted=false,AC;
+function beep(notes,type='triangle',step=.11){
+  if(muted)return;AC||=new AudioContext();AC.resume();
+  notes.forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*step;
+    o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+step*2);
+    o.connect(g).connect(AC.destination);o.start(t);o.stop(t+step*2)});
+}
+addEventListener('pointerdown',e=>{AC||=new AudioContext();AC.resume();if(e.target.closest('button:not(:disabled)'))beep([330],'sine',.04)});
+
+// Снег, золотые искры и конфетти
+const cv=document.querySelector('canvas'),cx=cv.getContext('2d');
+const size=()=>{cv.width=innerWidth;cv.height=innerHeight};addEventListener('resize',size);size();
+let bits=Array.from({length:80},(_,i)=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,vx:Math.random()*.4-.2,vy:.25+Math.random()*.6,r:.6+Math.random()*1.8,c:i%6?'#ffffff77':'#F5D47Ccc'}));
+const party=()=>{for(let i=0;i<160;i++)bits.push({x:cv.width/2,y:cv.height*.45,vx:Math.random()*18-9,vy:-Math.random()*15,r:3+Math.random()*4,c:['#F5D47C','#D6AC54','#fff','#C22F2B'][i%4],life:170})};
+(function draw(){
+  cx.clearRect(0,0,cv.width,cv.height);
+  bits=bits.filter(b=>{
+    if(b.life){b.life--;b.vx*=.97;b.vy=b.vy*.97+.3}
+    else if(b.y>cv.height){b.y=-5;b.x=Math.random()*cv.width}
+    b.x+=b.vx;b.y+=b.vy;cx.fillStyle=b.c;cx.beginPath();
+    b.life!==undefined?cx.rect(b.x,b.y,b.r*2,b.r):cx.arc(b.x,b.y,b.r,0,7);
+    cx.fill();return b.life!==0;
+  });
+  requestAnimationFrame(draw);
+})();
+
+// Состояние комнаты: Realtime плюс страховочный опрос
+function useRoom(id){
+  const [s,set]=useState(null);
+  useEffect(()=>{
+    set(null);if(!id)return;
+    let seq=0,done=0,alive=true;
+    const load=async()=>{
+      const n=++seq;
+      const [room,players,rounds,attempts]=(await Promise.all([
+        sb.from('rooms').select().eq('id',id).maybeSingle(),
+        sb.from('players').select().eq('room_id',id).order('joined_at'),
+        sb.from('rounds').select().eq('room_id',id).order('round_number'),
+        sb.from('buzzer_attempts').select().eq('room_id',id)])).map(r=>r.data);
+      const lost=!room||!players||!rounds||!attempts;document.body.classList.toggle('offline',lost);if(lost)return;
+      const q=room.current_question_id?(await sb.from('questions').select().eq('id',room.current_question_id).maybeSingle()).data:null;
+      if(alive&&n>done){done=n;set({room,players,rounds,attempts,q})}
+    };
+    load();
+    const ch=sb.channel('room-'+id);
+    ['rooms','players','buzzer_attempts'].forEach(table=>ch.on('postgres_changes',{event:'*',schema:'public',table},load));
+    ch.subscribe();
+    const poll=setInterval(load,2000);
+    return()=>{alive=false;clearInterval(poll);sb.removeChannel(ch)};
+  },[id]);
+  return s;
+}
+
+function useShow(s){
+  const prev=useRef();
+  useEffect(()=>{
+    if(!s){prev.current=null;return}
+    const count=x=>s.attempts.filter(a=>a.status===x).length;
+    const c={st:s.room.buzzer_state,end:s.room.status==='finished',ok:count('correct'),no:count('wrong')},p=prev.current;
+    prev.current=c;if(!p)return;
+    if(c.ok>p.ok||(c.end&&!p.end)){beep([523,659,784,1047]);party()}
+    else if(c.no>p.no)beep([196,147],'sawtooth',.22);
+    else if(c.st!==p.st&&c.st==='claimed')beep([988,1319],'square',.08);
+    else if(c.st!==p.st&&c.st==='open')beep([660,880]);
+  },[s]);
+}
+
+function Timer({until}){
+  const [now,setNow]=useState(Date.now());
+  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(t)},[]);
+  const left=Math.max(0,Math.ceil((new Date(until)-now)/1000));
+  useEffect(()=>{if(left&&left<=5&&location.search.includes('tv='))beep([1400],'square',.03)},[left]);
+  return html`<div class=${left<=5?'timer hot':'timer'}>${left}</div>`;
+}
+
+function QR({text}){
+  const box=useRef();
+  useEffect(()=>{box.current.innerHTML='';new QRCode(box.current,{text,width:220,height:220})},[text]);
+  return html`<div class="qr" ref=${box}></div>`;
+}
+
+function Stage({s}){
+  const {room,players,rounds,q}=s,live=room.buzzer_state==='open';
+  const first=room.buzzer_state==='claimed'&&players.find(p=>p.id===room.claimed_by);
+  const round=rounds.find(r=>r.id===room.current_round_id);
+  return html`<section class=${'board'+(live?' live':'')+(first?' lit':'')}><div>
+    ${room.status==='paused'?html`<h2>Пауза</h2>`:!q?html`<h2>Get ready!</h2>`:html`<${Fragment}>
+      <div class="sub">${round?.title}. ${q.points} баллов</div>
+      <h2 class="pop" key=${q.id}>${q.question_text}</h2>
+      ${first?html`<h3 class="pop">${first.avatar} ${first.nickname} is first!</h3>`
+        :live?html`<h3>Buzzer is live!</h3>`
+        :room.revealed_answer?html`<h3 class="pop">Ответ: ${room.revealed_answer}</h3>`
+        :html`<h3>Get ready!</h3>`}
+      ${room.buzzer_state!=='locked'&&room.deadline&&html`<${Timer} until=${room.deadline}/>`}
+    <//>`}
+  </div></section>`;
+}
+
+function Splash({s}){
+  const first=s?.room.buzzer_state==='claimed'&&s.players.find(p=>p.id===s.room.claimed_by);
+  const round=s?.rounds.find(r=>r.id===s.room.current_round_id);
+  const [on,setOn]=useState(null);
+  const flash=(big,small,id)=>{setOn({big,small,id});setTimeout(()=>setOn(x=>x?.id===id?null:x),2000)};
+  useEffect(()=>{if(round&&s.room.status==='playing')flash(round.title,'Раунд '+round.round_number,round.id)},[round?.id]);
+  useEffect(()=>{if(first)flash(first.avatar+' '+first.nickname,'is first!','a'+s.room.attempt)},[first&&s.room.attempt]);
+  return on?html`<div class="splash" key=${on.id}><h1>${on.big}</h1><h3>${on.small}</h3></div>`:null;
+}
+
+function Scores({players,adjust}){
+  const order=ranked(players);
+  return html`<div class="lb" style=${{height:players.length*60}}>${players.map(p=>{const i=order.indexOf(p);return html`
+    <div key=${p.id} class=${!i&&p.total_score>0?'row top':'row'} style=${{transform:`translateY(${i*60}px)`}}>
+      <i>${i+1}</i><span>${p.avatar} ${p.nickname}</span><b>${p.total_score}</b>
+      ${adjust&&html`<button class="line mini" onClick=${()=>adjust(p,-50)}>−50</button><button class="line mini" onClick=${()=>adjust(p,50)}>+50</button>`}
+    </div>`})}</div>`;
+}
+
+function Lobby({s,host}){
+  const {room,players}=s;
+  return html`<${Fragment}>
+    <p class="sub">Наведите камеру телефона на код</p>
+    <${QR} text=${location.origin+location.pathname+'?room='+room.room_code}/>
+    <h1>${room.room_code}</h1>
+    <p>Игроков: ${players.length} из 10</p>
+    <div class="bar">${players.map(p=>html`<button key=${p.id} class="line pop" onClick=${()=>host&&sb.from('players').delete().eq('id',p.id).then(ok)}>${p.avatar} ${p.nickname}${host?' ✕':''}</button>`)}</div>
+  <//>`;
+}
+
+function Home({go}){
+  const [busy,setBusy]=useState(false);
+  const create=async()=>{setBusy(true);try{await auth();const room=await rpc('create_room');go({role:'host',id:room.id})}finally{setBusy(false)}};
+  return html`<main>
+    <section class="board live"><div><h1>Family Battle</h1><h2>2027</h2><p class="sub">New Year Quiz</p></div></section>
+    <p class="motto">One family. One champion.</p>
+    <p>Шесть раундов и одна кнопка: кто нажал первым, тот и отвечает.</p>
+    <div class="bar"><button disabled=${busy} onClick=${create}>Создать игру</button><button class="line" onClick=${()=>go({role:'join'})}>Войти в игру</button></div>
+  </main>`;
+}
+
+function Join({me,go}){
+  const [code,setCode]=useState(me.code||''),[name,setName]=useState(''),[ava,setAva]=useState(AVATARS[0]);
+  const join=async()=>{await auth();const p=await rpc('join_room',{p_code:code,p_nickname:name.trim(),p_avatar:ava});go({role:'player',id:p.room_id,pid:p.id,code})};
+  return html`<main><h2>Кто играет?</h2>
+    <input inputMode="numeric" maxLength="6" placeholder="Код комнаты" aria-label="Код комнаты" value=${code} onChange=${e=>setCode(e.target.value.replace(/\D/g,''))}/>
+    <input maxLength="20" placeholder="Ваше имя" aria-label="Ваше имя" value=${name} onChange=${e=>setName(e.target.value)}/>
+    <div class="bar">${AVATARS.map(a=>html`<button key=${a} class=${a===ava?'mini':'mini line'} aria-pressed=${a===ava} onClick=${()=>setAva(a)}>${a}</button>`)}</div>
+    <button disabled=${code.length!==6||!name.trim()} onClick=${join}>Вступить в игру</button>
+  </main>`;
+}
+
+function Player({s,me}){
+  const {room,players,attempts,q}=s,p=players.find(x=>x.id===me.pid);
+  if(!p)return html`<main><h2>Ведущий убрал вас из комнаты</h2></main>`;
+  const mine=attempts.filter(a=>a.question_id===q?.id&&a.player_id===p.id);
+  const won=mine.some(a=>a.status==='correct'),out=mine.some(a=>a.status==='wrong');
+  const first=room.buzzer_state==='claimed'&&room.claimed_by===p.id;
+  const ready=room.status==='playing'&&room.buzzer_state==='open'&&!out;
+  const msg=won?`Correct answer! +${q.points}`:first?'You are first!':out?'Wrong answer!':room.buzzer_state==='claimed'?'Too late!':'';
+  const press=()=>{navigator.vibrate?.(60);rpc('buzz',{p_room:room.id,p_attempt:room.attempt})};
+  return html`<main class="phone"><p class="motto">${p.avatar} ${p.nickname}: ${p.total_score}</p>
+    ${room.status==='lobby'?html`<h2>Вы в игре!</h2><p>Ждём, когда ведущий начнёт.</p>`:html`<${Fragment}>
+      <${Stage} s=${s}/>
+      <h3>${msg}</h3>
+      <button class=${first||won?'buzz won':'buzz'} disabled=${!ready} onPointerDown=${press}>Buzz in</button>
+    <//>`}
+  </main>`;
+}
+
+function Editor({rounds}){
+  const [n,setN]=useState(3),[list,setList]=useState([]),[t,setT]=useState(''),[a,setA]=useState('');
+  const round=rounds[n-1];
+  const load=()=>sb.from('questions').select().eq('round_id',round.id).order('question_order').then(r=>setList(ok(r)));
+  useEffect(()=>{load()},[n]);
+  const add=async()=>{
+    const q=ok(await sb.from('questions').insert({round_id:round.id,question_text:t.trim(),points:[100,150,150,200,200,300][n-1],question_order:Math.floor(Date.now()/1000),question_type:n===5?'challenge':'oral'}).select().single());
+    ok(await sb.from('question_answers').insert({question_id:q.id,correct_answer:a.trim()||'Решает ведущий'}));
+    setT('');setA('');load();
+  };
+  const del=async q=>{ok(await sb.from('questions').delete().eq('id',q.id));load()};
+  return html`<details><summary>Редактор вопросов</summary>
+    <select value=${n} onChange=${e=>setN(+e.target.value)}>${rounds.map(r=>html`<option key=${r.id} value=${r.round_number}>${r.title}</option>`)}</select>
+    <div class="list">${list.map(q=>html`<button key=${q.id} class="line" title="Удалить" onClick=${()=>del(q)}>${q.question_text} ✕</button>`)}</div>
+    <input placeholder="Новый вопрос" value=${t} onChange=${e=>setT(e.target.value)}/>
+    <input placeholder="Ответ (можно пусто)" value=${a} onChange=${e=>setA(e.target.value)}/>
+    <div><button disabled=${!t.trim()} onClick=${add}>Добавить вопрос</button></div>
+  </details>`;
+}
+
+function Host({s}){
+  const {room,players,rounds,attempts,q}=s;
+  const [qs,setQs]=useState([]),[ans,setAns]=useState({}),[tab,setTab]=useState(1),[peek,setPeek]=useState(null),[sure,setSure]=useState(false);
+  useEffect(()=>{
+    sb.from('questions').select().in('round_id',rounds.map(r=>r.id)).order('question_order').then(r=>{const num=x=>rounds.find(y=>y.id===x.round_id).round_number;setQs(ok(r).sort((a,b)=>num(a)-num(b)||a.question_order-b.question_order))});
+    sb.from('question_answers').select().then(r=>setAns(Object.fromEntries(ok(r).map(a=>[a.question_id,a.correct_answer]))));
+  },[room.id,room.status]);
+  const act=(a,id=null)=>rpc('host_action',{p_room:room.id,p_action:a,p_question:id});
+  const judge=c=>rpc('judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});
+  const adjust=(p,d)=>rpc('adjust_score',{p_player:p.id,p_points:d,p_reason:'ведущий',p_request:crypto.randomUUID()});
+  const tv=html`<a href=${'?tv='+room.id} target="_blank">Открыть экран для телевизора</a>`;
+  if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<${Editor} rounds=${rounds}/></main>`;
+  const show=x=>{setPeek(null);setTab(rounds.find(r=>r.id===x.round_id).round_number);act('show',x.id)};
+  const next=qs[qs.findIndex(x=>x.id===q?.id)+1],playing=room.status==='playing';
+  return html`<main>
+    <${Stage} s=${s}/>
+    ${q&&html`<button class="line mini" onClick=${()=>setPeek(peek===q.id?null:q.id)}>${peek===q.id?ans[q.id]:'Подсмотреть ответ'}</button>`}
+    <div class="bar">${room.buzzer_state==='claimed'
+      ?html`<${Fragment}><button onClick=${()=>judge(true)}>Верно</button><button class="line" onClick=${()=>judge(false)}>Неверно</button><//>`
+      :html`<${Fragment}>
+        <button disabled=${!q||!!room.revealed_answer||!playing} onClick=${()=>act('open')}>Открыть кнопки</button>
+        <button class="line" disabled=${!q} onClick=${()=>act('close')}>Показать ответ</button>
+        <button class="line" disabled=${!next||!playing} onClick=${()=>show(next)}>Следующий вопрос</button><//>`}</div>
+    <div class="bar">${rounds.map(r=>html`<button key=${r.id} class=${tab===r.round_number?'mini':'mini line'} onClick=${()=>setTab(r.round_number)}>${r.title}</button>`)}</div>
+    <div class="list">${qs.filter(x=>x.round_id===rounds[tab-1].id).map(x=>html`<button key=${x.id} class="line" disabled=${!playing} onClick=${()=>show(x)}>${attempts.some(a=>a.question_id===x.id&&a.status==='correct')?'✓ ':''}${x.question_text}</button>`)}</div>
+    <${Scores} players=${players} adjust=${adjust}/>
+    <div class="bar">${tv}
+      <button class="line mini" onClick=${()=>act(playing?'pause':'resume')}>${playing?'Пауза':'Продолжить'}</button>
+      <button class="line mini" onClick=${()=>sure?act('finish'):setSure(true)}>${sure?'Точно завершить?':'Завершить игру'}</button></div>
+  </main>`;
+}
+
+function TV({s}){
+  const {room,players,q}=s;
+  if(room.status==='lobby')return html`<main><${Lobby} s=${s}/></main>`;
+  const top=ranked(players).slice(0,3);
+  return html`<main class="tv" onClick=${()=>document.documentElement.requestFullscreen?.()}>
+    <${Stage} s=${s}/>
+    <${Scores} players=${!q||room.revealed_answer?players:players.filter(p=>top.includes(p))}/>
+  </main>`;
+}
+
+function Final({s,go}){
+  const top=ranked(s.players);
+  return html`<main><p class="motto">Congratulations!</p><h1>${top[0]?.nickname}</h1><h2>Family Battle Champion 2027</h2>
+    <div class="podium">${[1,0,2].filter(i=>top[i]).map(i=>html`<div key=${top[i].id} class=${'p'+i}><span>${top[i].avatar}</span><b>${top[i].nickname}</b><em>${top[i].total_score}</em></div>`)}</div>
+    <${Scores} players=${s.players}/>
+    <button onClick=${()=>go({role:'home'})}>Сыграть ещё раз</button></main>`;
+}
+
+function initial(){
+  const u=new URLSearchParams(location.search),saved=JSON.parse(localStorage.getItem('nyq')),code=u.get('room');
+  if(u.get('tv'))return{role:'tv',id:u.get('tv')};
+  if(code&&saved?.code!==code)return{role:'join',code};
+  return saved||{role:'home'};
+}
+
+function App(){
+  const [me,setMe]=useState(initial),[quiet,setQuiet]=useState(false);
+  const s=useRoom(me.id);useShow(s);
+  const go=m=>{m.id?localStorage.setItem('nyq',JSON.stringify(m)):localStorage.removeItem('nyq');history.replaceState(null,'',location.pathname);setMe(m)};
+  const Screen={host:Host,player:Player,tv:TV}[me.role];
+  return html`<${Fragment}>
+    ${me.role==='home'?html`<${Home} go=${go}/>`
+      :me.role==='join'?html`<${Join} me=${me} go=${go}/>`
+      :!s||s.room.id!==me.id?html`<main><h2>Подключаемся…</h2><button class="line" onClick=${()=>go({role:'home'})}>На главную</button></main>`
+      :s.room.status==='finished'?html`<${Final} s=${s} go=${go}/>`
+      :html`<${Screen} s=${s} me=${me}/>`}
+    <${Splash} s=${s}/>
+    <button class="line mini sound" onClick=${()=>{muted=!quiet;setQuiet(!quiet)}}>${quiet?'Звук выключен':'Звук включён'}</button>
+  <//>`;
+}
+
+ReactDOM.createRoot(document.getElementById('app')).render(SUPABASE_URL.includes('YOUR_')
+  ?html`<main><h2>Осталось вставить ключи</h2><p>Откройте index.html и замените SUPABASE_URL и SUPABASE_KEY (шаг 4 инструкции).</p></main>`
+  :html`<${App}/>`);
+</script>
+</body>
+</html>
