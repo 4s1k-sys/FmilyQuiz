@@ -71,6 +71,8 @@ button.card:disabled{opacity:1;cursor:default}
 button.card.used{opacity:.15}
 .tv .cat{min-height:9vh;font-size:1.4vw}.tv button.card{padding:.8vh 0;font-size:2vw}
 .strip b{color:var(--hi);font-family:Prata,serif}
+.modal{position:fixed;inset:0;z-index:7;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:18px;background:#0B0B18f7;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(80px + env(safe-area-inset-bottom,0px))}
+.modal>*{flex-shrink:0}.modal .board{max-width:760px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -86,7 +88,7 @@ import htm from 'https://cdn.jsdelivr.net/npm/htm@3.1.1/+esm';
 
 // ВСТАВЬТЕ СВОИ ДАННЫЕ из настроек API проекта Supabase (service_role сюда нельзя)
 const SUPABASE_URL = 'https://yqlxoeviutbjqumiotjs.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_3oxFz-i9CRqx-mL49Ut6CA_bZPKuOrl'
+const SUPABASE_KEY = 'sb_publishable_3oxFz-i9CRqx-mL49Ut6CA_bZPKuOrl';
 
 const {useState,useEffect,useRef,Fragment}=React, html=htm.bind(React.createElement);
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -316,7 +318,7 @@ function Editor({rounds}){
 
 function Host({s}){
   const {room,players,rounds,attempts,q}=s;
-  const [qs,setQs]=useState([]),[ans,setAns]=useState({}),[tab,setTab]=useState(1),[peek,setPeek]=useState(null),[sure,setSure]=useState(false);
+  const [qs,setQs]=useState([]),[ans,setAns]=useState({}),[tab,setTab]=useState(1),[peek,setPeek]=useState(null),[sure,setSure]=useState(false),[hidden,setHidden]=useState(null),board=useBoardTime(s);
   useEffect(()=>{
     sb.from('questions').select().in('round_id',rounds.map(r=>r.id)).order('question_order').then(r=>{const num=x=>rounds.find(y=>y.id===x.round_id).round_number;setQs(ok(r).sort((a,b)=>num(a)-num(b)||a.question_order-b.question_order))});
     sb.from('question_answers').select().then(r=>setAns(Object.fromEntries(ok(r).map(a=>[a.question_id,a.correct_answer]))));
@@ -325,20 +327,24 @@ function Host({s}){
   const judge=c=>rpc('judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});
   const adjust=(p,d)=>rpc('adjust_score',{p_player:p.id,p_points:d,p_reason:'ведущий',p_request:crypto.randomUUID()});
   const tv=html`<a href=${'?tv='+room.id} target="_blank">Открыть экран для телевизора</a>`;
-  if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<${Editor} rounds=${rounds}/></main>`;
-  const show=x=>{setPeek(null);act('show',x.id)},playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
+  if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<p class="sub">Нажмите на карточку, чтобы проверить вопрос и ответ</p><${Board} s=${s} qs=${qs} onPick=${c=>alert(c.question_text+'\n\nОтвет: '+ans[c.id])}/><${Editor} rounds=${rounds}/></main>`;
+  const show=x=>{setPeek(null);setHidden(null);act('show',x.id)},playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
+  const open=q&&!board&&hidden!==q.id;
   return html`<main>
-    ${q&&html`<${Fragment}><${Stage} s=${s}/>
-      <button class="line mini" onClick=${()=>setPeek(peek===q.id?null:q.id)}>${peek===q.id?ans[q.id]:'Подсмотреть ответ'}</button>
-      <div class="bar">${claimed
-        ?html`<${Fragment}><button onClick=${()=>judge(true)}>Верно</button><button class="line" onClick=${()=>judge(false)}>Неверно</button><//>`
-        :html`<${Fragment}><button disabled=${!!room.revealed_answer||!playing} onClick=${()=>act('open')}>Открыть кнопки</button><button class="line" onClick=${()=>act('close')}>Показать ответ</button><//>`}</div><//>`}
+    ${q&&!board&&!open&&html`<button onClick=${()=>setHidden(null)}>Вернуться к вопросу</button>`}
     <${Chooser} s=${s}/>
     <${Board} s=${s} qs=${qs} onPick=${playing&&!claimed?show:null}/>
     <${Scores} players=${players} adjust=${adjust}/>
     <div class="bar">${tv}
       <button class="line mini" onClick=${()=>act(playing?'pause':'resume')}>${playing?'Пауза':'Продолжить'}</button>
       <button class="line mini" onClick=${()=>sure?act('finish'):setSure(true)}>${sure?'Точно завершить?':'Завершить игру'}</button></div>
+    ${open&&html`<div class="modal"><${Stage} s=${s}/>
+      <button class="line mini" onClick=${()=>setPeek(peek===q.id?null:q.id)}>${peek===q.id?'Ответ: '+ans[q.id]:'Подсмотреть ответ'}</button>
+      <div class="bar">${claimed
+        ?html`<${Fragment}><button onClick=${()=>judge(true)}>Верно</button><button class="line" onClick=${()=>judge(false)}>Неверно</button><//>`
+        :html`<${Fragment}><button disabled=${!!room.revealed_answer||!playing} onClick=${()=>act('open')}>Открыть кнопки</button><button class="line" onClick=${()=>act('close')}>Показать ответ</button><//>`}</div>
+      <button class="line mini" onClick=${()=>setHidden(q.id)}>К табло</button>
+    </div>`}
   </main>`;
 }
 
