@@ -64,6 +64,13 @@ input{width:min(100%,320px);background:var(--bg2);border:1px solid var(--gold);c
 body.offline::after{content:'Нет связи с сервером, переподключаемся…';position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:11;background:var(--red);padding:6px;text-align:center}
 details{width:100%;max-width:620px}summary{cursor:pointer;color:var(--hi);padding:10px}details>*{margin-top:10px}
 select{font:inherit;padding:10px;background:var(--bg2);color:#fff;border:1px solid var(--gold);border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;width:100%}
+.cat{display:grid;place-items:center;min-height:52px;padding:4px 2px;border:1px solid var(--gold);border-radius:8px;background:var(--bg2);font:clamp(11px,1.5vw,18px)/1.2 Prata,serif;overflow-wrap:anywhere}
+button.card{padding:10px 0;font:clamp(15px,2.6vw,28px) Prata,serif;background:linear-gradient(#2e2862,#191738);color:var(--hi);box-shadow:0 4px 0 #0a0918,inset 0 0 0 1px #d6ac5488}
+button.card:disabled{opacity:1;cursor:default}
+button.card.used{opacity:.15}
+.tv .cat{min-height:9vh;font-size:1.4vw}.tv button.card{padding:.8vh 0;font-size:2vw}
+.strip b{color:var(--hi);font-family:Prata,serif}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -79,7 +86,7 @@ import htm from 'https://cdn.jsdelivr.net/npm/htm@3.1.1/+esm';
 
 // ВСТАВЬТЕ СВОИ ДАННЫЕ из настроек API проекта Supabase (service_role сюда нельзя)
 const SUPABASE_URL = 'https://yqlxoeviutbjqumiotjs.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_3oxFz-i9CRqx-mL49Ut6CA_bZPKuOrl';
+const SUPABASE_KEY = 'sb_publishable_3oxFz-i9CRqx-mL49Ut6CA_bZPKuOrl'
 
 const {useState,useEffect,useRef,Fragment}=React, html=htm.bind(React.createElement);
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -195,9 +202,33 @@ function Splash({s}){
   const round=s?.rounds.find(r=>r.id===s.room.current_round_id);
   const [on,setOn]=useState(null);
   const flash=(big,small,id)=>{setOn({big,small,id});setTimeout(()=>setOn(x=>x?.id===id?null:x),2000)};
-  useEffect(()=>{if(round&&s.room.status==='playing')flash(round.title,'Раунд '+round.round_number,round.id)},[round?.id]);
+  useEffect(()=>{if(s?.q&&round&&s.room.status==='playing')flash(round.title,s.q.points+' баллов',s.q.id)},[s?.q?.id]);
   useEffect(()=>{if(first)flash(first.avatar+' '+first.nickname,'is first!','a'+s.room.attempt)},[first&&s.room.attempt]);
   return on?html`<div class="splash" key=${on.id}><h1>${on.big}</h1><h3>${on.small}</h3></div>`:null;
+}
+
+const VALUES=[100,200,300,400,500,600,700,800];
+function Board({s,qs,onPick}){
+  const {rounds,room}=s;
+  return html`<div class="grid">
+    ${rounds.map(r=>html`<div class="cat" key=${r.id}>${r.title}</div>`)}
+    ${VALUES.flatMap(v=>rounds.map(r=>{
+      const card=qs?.find(x=>x.round_id===r.id&&x.points===v),used=room.used?.includes(r.round_number+'-'+v);
+      return html`<button key=${r.id+v} class=${used?'card used':'card'} disabled=${!onPick||!card} onClick=${()=>onPick(card)}>${v}</button>`;
+    }))}
+  </div>`;
+}
+function Chooser({s}){
+  const last=s.attempts.filter(a=>a.status==='correct').sort((a,b)=>b.claimed_at>a.claimed_at?1:-1)[0];
+  const p=s.players.find(x=>x.id===last?.player_id)||s.players[0];
+  return p?html`<p class="motto">Карту выбирает ${p.avatar} ${p.nickname}</p>`:null;
+}
+const Strip=({players})=>html`<div class="bar strip">${ranked(players).map(p=>html`<span key=${p.id}>${p.avatar} ${p.nickname} <b>${p.total_score}</b></span>`)}</div>`;
+// Табло видно, пока нет вопроса, и через 6 секунд после ответа
+function useBoardTime(s){
+  const [back,setBack]=useState(false),rev=s.room.revealed_answer;
+  useEffect(()=>{setBack(false);if(!rev)return;const t=setTimeout(()=>setBack(true),6000);return()=>clearTimeout(t)},[rev,s.room.current_question_id]);
+  return !s.q||!!(rev&&back);
 }
 
 function Scores({players,adjust}){
@@ -226,7 +257,7 @@ function Home({go}){
   return html`<main>
     <section class="board live"><div><h1>Family Battle</h1><h2>2027</h2><p class="sub">New Year Quiz</p></div></section>
     <p class="motto">One family. One champion.</p>
-    <p>Шесть раундов и одна кнопка: кто нажал первым, тот и отвечает.</p>
+    <p>Шесть тем по восемь вопросов: чем сложнее, тем дороже. Кто нажал первым, тот и отвечает.</p>
     <div class="bar"><button disabled=${busy} onClick=${create}>Создать игру</button><button class="line" onClick=${()=>go({role:'join'})}>Войти в игру</button></div>
   </main>`;
 }
@@ -244,6 +275,7 @@ function Join({me,go}){
 
 function Player({s,me}){
   const {room,players,attempts,q}=s,p=players.find(x=>x.id===me.pid);
+  const board=useBoardTime(s);
   if(!p)return html`<main><h2>Ведущий убрал вас из комнаты</h2></main>`;
   const mine=attempts.filter(a=>a.question_id===q?.id&&a.player_id===p.id);
   const won=mine.some(a=>a.status==='correct'),out=mine.some(a=>a.status==='wrong');
@@ -252,7 +284,8 @@ function Player({s,me}){
   const msg=won?`Correct answer! +${q.points}`:first?'You are first!':out?'Wrong answer!':room.buzzer_state==='claimed'?'Too late!':'';
   const press=()=>{navigator.vibrate?.(60);rpc('buzz',{p_room:room.id,p_attempt:room.attempt})};
   return html`<main class="phone"><p class="motto">${p.avatar} ${p.nickname}: ${p.total_score}</p>
-    ${room.status==='lobby'?html`<h2>Вы в игре!</h2><p>Ждём, когда ведущий начнёт.</p>`:html`<${Fragment}>
+    ${room.status==='lobby'?html`<h2>Вы в игре!</h2><p>Ждём, когда ведущий начнёт.</p>`:board?html`<${Fragment}><h3>${msg}</h3><${Chooser} s=${s}/><${Board} s=${s}/><//>`
+    :html`<${Fragment}>
       <${Stage} s=${s}/>
       <h3>${msg}</h3>
       <button class=${first||won?'buzz won':'buzz'} disabled=${!ready} onPointerDown=${press}>Buzz in</button>
@@ -261,21 +294,22 @@ function Player({s,me}){
 }
 
 function Editor({rounds}){
-  const [n,setN]=useState(3),[list,setList]=useState([]),[t,setT]=useState(''),[a,setA]=useState('');
+  const [n,setN]=useState(3),[list,setList]=useState([]),[t,setT]=useState(''),[a,setA]=useState(''),[pts,setPts]=useState(100);
   const round=rounds[n-1];
   const load=()=>sb.from('questions').select().eq('round_id',round.id).order('question_order').then(r=>setList(ok(r)));
   useEffect(()=>{load()},[n]);
   const add=async()=>{
-    const q=ok(await sb.from('questions').insert({round_id:round.id,question_text:t.trim(),points:[100,150,150,200,200,300][n-1],question_order:Math.floor(Date.now()/1000),question_type:n===5?'challenge':'oral'}).select().single());
+    const q=ok(await sb.from('questions').insert({round_id:round.id,question_text:t.trim(),points:pts,question_order:pts}).select().single());
     ok(await sb.from('question_answers').insert({question_id:q.id,correct_answer:a.trim()||'Решает ведущий'}));
     setT('');setA('');load();
   };
   const del=async q=>{ok(await sb.from('questions').delete().eq('id',q.id));load()};
   return html`<details><summary>Редактор вопросов</summary>
     <select value=${n} onChange=${e=>setN(+e.target.value)}>${rounds.map(r=>html`<option key=${r.id} value=${r.round_number}>${r.title}</option>`)}</select>
-    <div class="list">${list.map(q=>html`<button key=${q.id} class="line" title="Удалить" onClick=${()=>del(q)}>${q.question_text} ✕</button>`)}</div>
+    <div class="list">${list.map(q=>html`<button key=${q.id} class="line" title="Удалить" onClick=${()=>del(q)}>${q.points}. ${q.question_text} ✕</button>`)}</div>
     <input placeholder="Новый вопрос" value=${t} onChange=${e=>setT(e.target.value)}/>
     <input placeholder="Ответ (можно пусто)" value=${a} onChange=${e=>setA(e.target.value)}/>
+    <select value=${pts} onChange=${e=>setPts(+e.target.value)}>${VALUES.map(v=>html`<option key=${v} value=${v}>${v} баллов</option>`)}</select>
     <div><button disabled=${!t.trim()} onClick=${add}>Добавить вопрос</button></div>
   </details>`;
 }
@@ -292,19 +326,15 @@ function Host({s}){
   const adjust=(p,d)=>rpc('adjust_score',{p_player:p.id,p_points:d,p_reason:'ведущий',p_request:crypto.randomUUID()});
   const tv=html`<a href=${'?tv='+room.id} target="_blank">Открыть экран для телевизора</a>`;
   if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<${Editor} rounds=${rounds}/></main>`;
-  const show=x=>{setPeek(null);setTab(rounds.find(r=>r.id===x.round_id).round_number);act('show',x.id)};
-  const next=qs[qs.findIndex(x=>x.id===q?.id)+1],playing=room.status==='playing';
+  const show=x=>{setPeek(null);act('show',x.id)},playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
   return html`<main>
-    <${Stage} s=${s}/>
-    ${q&&html`<button class="line mini" onClick=${()=>setPeek(peek===q.id?null:q.id)}>${peek===q.id?ans[q.id]:'Подсмотреть ответ'}</button>`}
-    <div class="bar">${room.buzzer_state==='claimed'
-      ?html`<${Fragment}><button onClick=${()=>judge(true)}>Верно</button><button class="line" onClick=${()=>judge(false)}>Неверно</button><//>`
-      :html`<${Fragment}>
-        <button disabled=${!q||!!room.revealed_answer||!playing} onClick=${()=>act('open')}>Открыть кнопки</button>
-        <button class="line" disabled=${!q} onClick=${()=>act('close')}>Показать ответ</button>
-        <button class="line" disabled=${!next||!playing} onClick=${()=>show(next)}>Следующий вопрос</button><//>`}</div>
-    <div class="bar">${rounds.map(r=>html`<button key=${r.id} class=${tab===r.round_number?'mini':'mini line'} onClick=${()=>setTab(r.round_number)}>${r.title}</button>`)}</div>
-    <div class="list">${qs.filter(x=>x.round_id===rounds[tab-1].id).map(x=>html`<button key=${x.id} class="line" disabled=${!playing} onClick=${()=>show(x)}>${attempts.some(a=>a.question_id===x.id&&a.status==='correct')?'✓ ':''}${x.question_text}</button>`)}</div>
+    ${q&&html`<${Fragment}><${Stage} s=${s}/>
+      <button class="line mini" onClick=${()=>setPeek(peek===q.id?null:q.id)}>${peek===q.id?ans[q.id]:'Подсмотреть ответ'}</button>
+      <div class="bar">${claimed
+        ?html`<${Fragment}><button onClick=${()=>judge(true)}>Верно</button><button class="line" onClick=${()=>judge(false)}>Неверно</button><//>`
+        :html`<${Fragment}><button disabled=${!!room.revealed_answer||!playing} onClick=${()=>act('open')}>Открыть кнопки</button><button class="line" onClick=${()=>act('close')}>Показать ответ</button><//>`}</div><//>`}
+    <${Chooser} s=${s}/>
+    <${Board} s=${s} qs=${qs} onPick=${playing&&!claimed?show:null}/>
     <${Scores} players=${players} adjust=${adjust}/>
     <div class="bar">${tv}
       <button class="line mini" onClick=${()=>act(playing?'pause':'resume')}>${playing?'Пауза':'Продолжить'}</button>
@@ -313,12 +343,13 @@ function Host({s}){
 }
 
 function TV({s}){
-  const {room,players,q}=s;
+  const {room,players}=s,board=useBoardTime(s);
   if(room.status==='lobby')return html`<main><${Lobby} s=${s}/></main>`;
   const top=ranked(players).slice(0,3);
   return html`<main class="tv" onClick=${()=>document.documentElement.requestFullscreen?.()}>
-    <${Stage} s=${s}/>
-    <${Scores} players=${!q||room.revealed_answer?players:players.filter(p=>top.includes(p))}/>
+    ${board&&room.status!=='paused'
+      ?html`<${Fragment}><${Chooser} s=${s}/><${Board} s=${s}/><${Strip} players=${players}/><//>`
+      :html`<${Fragment}><${Stage} s=${s}/><${Scores} players=${players.filter(p=>top.includes(p))}/><//>`}
   </main>`;
 }
 
