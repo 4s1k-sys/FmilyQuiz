@@ -141,32 +141,74 @@ const party=()=>{for(let i=0;i<160;i++)bits.push({x:cv.width/2,y:cv.height*.45,v
   requestAnimationFrame(draw);
 })();
 
-const chooser=s=>{const last=s.attempts.filter(a=>a.status==='correct').sort((a,b)=>b.claimed_at>a.claimed_at?1:-1)[0];return s.players.find(x=>x.id===last?.player_id)||s.players[0]};
-const doubled=(s,pid)=>s.bonus?.kind==='double'&&s.bonus.question_id===String(s.q?.id)&&(!pid||s.bonus.player_id===String(pid));
+// Бонусы: хранит устройство ведущего, всем рассылает Realtime Broadcast (SQL не нужен)
 const KIND={double:['✨','Двойные баллы'],luck:['🍀','Удача'],action:['🎭','Действие'],swap:['🔄','Обмен баллами']};
+const TASKS=['Спойте фрагмент новогодней песни','Изобразите героя новогоднего фильма без слов','Покажите жестами название фильма','Изобразите Деда Мороза','Произнесите скороговорку: «Шла Саша по шоссе и сосала сушку»','Изобразите снеговика'];
+const one=a=>a[Math.floor(Math.random()*a.length)];
+const add=(pid,pts)=>pts?rpc('adjust_score',{p_player:pid,p_points:pts,p_reason:'бонус',p_request:crypto.randomUUID()}):Promise.resolve();
+const chooser=s=>{const last=s.attempts.filter(a=>a.status==='correct').sort((a,b)=>b.claimed_at>a.claimed_at?1:-1)[0];return s.players.find(x=>x.id===last?.player_id)||s.players[0]};
+const doubled=(s,pid)=>s.bonus?.kind==='double'&&s.bonus.qid===s.q?.id&&(!pid||s.bonus.pid===pid);
+function useBonus(s,me){
+  const id=me.id,host=me.role==='host',key='bonus-'+id,empty={cards:{},b:null,always:false};
+  const [st,set]=useState(empty),ref=useRef(empty),room=useRef(),ch=useRef(),busy=useRef(false);
+  room.current=s;
+  const send=()=>ch.current?.send({type:'broadcast',event:'bonus',payload:ref.current.b});
+  const save=p=>{ref.current={...ref.current,...p};set(ref.current);if(host){localStorage.setItem(key,JSON.stringify(ref.current));send()}};
+  const upd=p=>save({b:{...ref.current.b,...p}});
+  const lock=async f=>{if(busy.current)return true;busy.current=true;try{return await f()}finally{busy.current=false}};
+  const swap=()=>lock(async()=>{const b=ref.current.b;if(b?.status!=='chosen')return;
+    if(!b.half){await add(b.pid,b.d);upd({half:true})}
+    await add(b.target,-b.d);upd({status:'applied'})});
+  const choose=(bid,target)=>{
+    if(!host)return ch.current.send({type:'broadcast',event:'pick',payload:{bid,target}});
+    const b=ref.current.b,ps=room.current.players,a=ps.find(p=>p.id===b?.pid),t=ps.find(p=>p.id===target);
+    if(b?.id!==bid||b.kind!=='swap'||b.status!=='active'||!a||!t||a===t)return;
+    upd({status:'chosen',target,d:t.total_score-a.total_score});swap();
+  };
+  // true: карту пока не открывать, выпал бонус
+  const roll=(qid,pid)=>lock(async()=>{
+    const {cards,always,last}=ref.current;
+    if(cards[qid])return false;
+    if(!always&&Math.random()>=.4){save({cards:{...cards,[qid]:'none'}});return false}
+    const kind=one(Object.keys(KIND).filter(k=>k!==last&&(k!=='swap'||room.current.players.length>1)));
+    const b={id:crypto.randomUUID(),kind,qid,pid,status:'active',amount:kind==='luck'?one([100,200,300,500]):0,task:kind==='action'?one(TASKS):''};
+    await add(pid,b.amount);
+    save({cards:{...cards,[qid]:kind},b,last:kind});return true;
+  });
+  const pay=async(pid,q)=>{const b=ref.current.b;if(b?.kind!=='double'||b.qid!==q.id||b.pid!==pid||b.paid)return;
+    upd({paid:true});try{await add(pid,q.points)}catch(e){upd({paid:false})}};
+  useEffect(()=>{
+    ref.current=(host&&JSON.parse(localStorage.getItem(key)))||empty;set(ref.current);
+    if(!id)return;
+    const c=sb.channel(key);ch.current=c;
+    if(host)c.on('broadcast',{event:'pick'},({payload})=>choose(payload.bid,payload.target));
+    else c.on('broadcast',{event:'bonus'},({payload})=>save({b:payload}));
+    c.subscribe();
+    const t=host&&setInterval(send,1500);
+    return()=>{clearInterval(t);sb.removeChannel(c)};
+  },[id,host]);
+  return{b:st.b,always:st.always,roll,choose,swap,pay,finish:()=>upd({status:'done'}),toggle:()=>save({always:!ref.current.always})};
+}
 function Bonus({s,me}){
-  const {bonus:b,players,room}=s,host=me.role==='host';
-  const [pick,setPick]=useState(null),[busy,setBusy]=useState(false);
+  const {players,room,bx}=s,b=bx.b,host=me.role==='host';
+  const [pick,setPick]=useState(null);
   const on=!!b&&b.status!=='done'&&room.status!=='lobby';
   useEffect(()=>{setPick(null);if(on){beep([523,784,1047,1319]);party()}},[on&&b.id]);
-  useEffect(()=>{if(host&&on&&b.status==='chosen')rpc('bonus_next',{p_id:b.id,p_from:'chosen'})},[b?.id,b?.status]);
   if(!on)return null;
-  const name=id=>{const p=players.find(x=>String(x.id)===id);return p?p.avatar+' '+p.nickname:'Команда'};
-  const mine=me.role==='player'&&String(me.pid)===b.player_id,swap=b.kind==='swap';
-  const run=async f=>{setBusy(true);try{await f()}finally{setBusy(false)}};
-  const next=()=>run(async()=>{await rpc('bonus_next',{p_id:b.id,p_from:b.status});await rpc('host_action',{p_room:room.id,p_action:'show',p_question:b.question_id})});
+  const name=pid=>{const p=players.find(x=>x.id===pid);return p?p.avatar+' '+p.nickname:'Команда'};
+  const mine=me.role==='player'&&me.pid===b.pid,sw=b.kind==='swap',wait=sw&&b.status==='active';
+  const next=()=>{bx.finish();rpc('host_action',{p_room:room.id,p_action:'show',p_question:b.qid})};
   return html`<div class="bonus" role="dialog"><div class=${'b-'+b.kind} key=${b.id}>
-    <i>${KIND[b.kind][0]}</i><h2>${KIND[b.kind][1]}</h2><h3>${name(b.player_id)}</h3>
+    <i>${KIND[b.kind][0]}</i><h2>${KIND[b.kind][1]}</h2><h3>${name(b.pid)}</h3>
     ${b.kind==='double'&&html`<p>Ответьте на следующий вопрос правильно и получите вдвое больше очков.</p>`}
-    ${b.kind==='luck'&&html`<h1>+${b.data.amount}</h1><p>Баллы уже на счёте.</p>`}
-    ${b.kind==='action'&&html`<h2>${b.data.task}</h2>`}
-    ${swap&&html`<p>${b.status==='applied'?'Балансы поменялись местами: '+name(b.player_id)+' и '+name(b.target_id):b.status==='chosen'?'Меняем баллы…':'Выберите команду для обмена всеми баллами.'}</p>
-      ${ranked(players).map(p=>{const id=String(p.id),can=b.status==='active'&&(mine||host)&&id!==b.player_id;return html`<button key=${id} class=${pick===id?'':'line'} disabled=${!can} onClick=${()=>setPick(id)}>${p.avatar} ${p.nickname}: ${p.total_score}</button>`})}
-      ${pick&&b.status==='active'&&html`<button disabled=${busy} onClick=${()=>run(()=>rpc('bonus_choose',{p_id:b.id,p_target:pick}))}>Подтвердить обмен с ${name(pick)}</button>`}`}
-    ${host?html`<${Fragment}>
-      ${b.status==='chosen'?html`<button onClick=${()=>rpc('bonus_next',{p_id:b.id,p_from:'chosen'})}>Повторить обмен</button>`
-      :html`<button class=${swap&&b.status==='active'?'line mini':''} disabled=${busy||room.status!=='playing'} onClick=${next}>${b.kind==='action'?'Выполнено':swap&&b.status==='active'?'Пропустить обмен':'Открыть вопрос'}</button>`}<//>`
-    :html`<p class="sub">${swap&&mine&&b.status==='active'?'Ваш ход!':'Вопрос откроет ведущий.'}</p>`}
+    ${b.kind==='luck'&&html`<h1>+${b.amount}</h1><p>Баллы уже на счёте.</p>`}
+    ${b.kind==='action'&&html`<h2>${b.task}</h2>`}
+    ${sw&&html`<p>${b.status==='applied'?'Балансы поменялись местами: '+name(b.pid)+' и '+name(b.target):b.status==='chosen'?'Меняем баллы…':'Выберите команду для обмена всеми баллами.'}</p>
+      ${ranked(players).map(p=>html`<button key=${p.id} class=${pick===p.id?'team':'team line'} disabled=${!(wait&&(mine||host)&&p.id!==b.pid)} onClick=${()=>setPick(p.id)}>${p.avatar} ${p.nickname}: ${p.total_score}</button>`)}
+      ${pick&&wait&&html`<button class="confirm" onClick=${()=>bx.choose(b.id,pick)}>Подтвердить обмен с ${name(pick)}</button>`}`}
+    ${!host?html`<p class="sub">${wait&&mine?'Ваш ход!':'Вопрос откроет ведущий.'}</p>`
+      :b.status==='chosen'?html`<button class="go" onClick=${bx.swap}>Повторить обмен</button>`
+      :html`<button class=${wait?'go line mini':'go'} disabled=${room.status!=='playing'} onClick=${next}>${b.kind==='action'?'Выполнено':wait?'Пропустить обмен':'Открыть вопрос'}</button>`}
   </div></div>`;
 }
 
@@ -178,19 +220,18 @@ function useRoom(id){
     let seq=0,done=0,alive=true;
     const load=async()=>{
       const n=++seq;
-      const [room,players,rounds,attempts,bonuses]=(await Promise.all([
+      const [room,players,rounds,attempts]=(await Promise.all([
         sb.from('rooms').select().eq('id',id).maybeSingle(),
         sb.from('players').select().eq('room_id',id).order('joined_at'),
         sb.from('rounds').select().eq('room_id',id).order('round_number'),
-        sb.from('buzzer_attempts').select().eq('room_id',id),
-        sb.from('bonuses').select().eq('room_id',id).neq('kind','none').order('id',{ascending:false}).limit(1)])).map(r=>r.data);
+        sb.from('buzzer_attempts').select().eq('room_id',id)])).map(r=>r.data);
       const lost=!room||!players||!rounds||!attempts;document.body.classList.toggle('offline',lost);if(lost)return;
       const q=room.current_question_id?(await sb.from('questions').select().eq('id',room.current_question_id).maybeSingle()).data:null;
-      if(alive&&n>done){done=n;set({room,players,rounds,attempts,q,bonus:bonuses?.[0]})}
+      if(alive&&n>done){done=n;set({room,players,rounds,attempts,q})}
     };
     load();
     const ch=sb.channel('room-'+id);
-    ['rooms','players','buzzer_attempts','bonuses'].forEach(table=>ch.on('postgres_changes',{event:'*',schema:'public',table},load));
+    ['rooms','players','buzzer_attempts'].forEach(table=>ch.on('postgres_changes',{event:'*',schema:'public',table},load));
     ch.subscribe();
     const poll=setInterval(load,2000);
     return()=>{alive=false;clearInterval(poll);sb.removeChannel(ch)};
@@ -233,7 +274,7 @@ function Stage({s}){
   return html`<section class=${'board'+(live?' live':'')+(first?' lit':'')}><div>
     ${room.status==='paused'?html`<h2>Пауза</h2>`:!q?html`<h2>Get ready!</h2>`:html`<${Fragment}>
       <div class="sub">${round?.title}. ${q.points} баллов</div>
-      ${doubled(s)&&html`<div class="x2">✨ Двойные баллы: ${players.find(p=>String(p.id)===s.bonus.player_id)?.nickname}</div>`}
+      ${doubled(s)&&html`<div class="x2">✨ Двойные баллы: ${players.find(p=>p.id===s.bonus.pid)?.nickname}</div>`}
       <h2 class="pop" key=${q.id}>${q.question_text}</h2>
       ${round?.round_number===6&&MOVIE_CLUES[q.points]?MOVIE_CLUES[q.points].type==='rebus'?html`<div class="movie-rebus" aria-label="Ребус из эмодзи">${MOVIE_CLUES[q.points].items.map((emoji,i)=>html`<span key=${i}>${emoji}</span>`)}</div>`:html`<figure class="movie-image"><img src=${MOVIE_CLUES[q.points].src} alt="${MOVIE_CLUES[q.points].alt}" loading="eager" referrerpolicy="no-referrer"/><figcaption>Угадайте фильм по изображению</figcaption></figure>`:null}
       ${first?html`<h3 class="pop">${first.avatar} ${first.nickname} is first!</h3>`
@@ -480,14 +521,11 @@ function Host({s}){
     sb.from('question_answers').select().then(r=>setAns(Object.fromEntries(ok(r).map(a=>[a.question_id,a.correct_answer]))));
   },[room.id,room.status]);
   const act=(a,id=null)=>rpc('host_action',{p_room:room.id,p_action:a,p_question:id});
-  const judge=c=>rpc('bonus_judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});
+  const judge=async c=>{const who=room.claimed_by;await rpc('judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});if(c)s.bx.pay(who,q)};
   const adjust=(p,d)=>rpc('adjust_score',{p_player:p.id,p_points:d,p_reason:'ведущий',p_request:crypto.randomUUID()});
   const tv=html`<a href=${'?tv='+room.id} target="_blank">Открыть экран для телевизора</a>`;
   if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button class="line" onClick=${async()=>{try{await installQuestionBank(rounds);alert('Новые вопросы установлены!');location.reload()}catch(e){alert('Не удалось обновить вопросы: '+(e.message||e))}}}>Установить новые вопросы в эту комнату</button><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<p class="sub">Нажмите на карточку, чтобы проверить вопрос и ответ</p><${Board} s=${s} qs=${qs} onPick=${c=>alert(c.question_text+'\n\nОтвет: '+ans[c.id])}/><${Editor} rounds=${rounds}/></main>`;
-  const show=async x=>{setPeek(null);setHidden(null);
-    const {data,error}=await sb.rpc('bonus_roll',{p_room:String(room.id),p_question:String(x.id),p_player:String(chooser(s)?.id)});
-    if(error)alert('Бонусы недоступны ('+error.message+'). Проверьте bonus.sql. Открываю вопрос без бонуса.');
-    if(error||data.status==='done')act('show',x.id)};
+  const show=async x=>{setPeek(null);setHidden(null);if(!await s.bx.roll(x.id,chooser(s).id))act('show',x.id)};
   const playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
   const open=q&&!board&&hidden!==q.id;
   return html`<main>
@@ -496,6 +534,7 @@ function Host({s}){
     <${Board} s=${s} qs=${qs} onPick=${playing&&!claimed?show:null}/>
     <${Scores} players=${players} adjust=${adjust}/>
     <div class="bar">${tv}
+      <button class="line mini" onClick=${s.bx.toggle}>${s.bx.always?'Бонусы: на каждой карте (тест)':'Бонусы: случайно, 40%'}</button>
       <button class="line mini" onClick=${()=>act(playing?'pause':'resume')}>${playing?'Пауза':'Продолжить'}</button>
       <button class="line mini" onClick=${()=>sure?act('finish'):setSure(true)}>${sure?'Точно завершить?':'Завершить игру'}</button></div>
     ${open&&html`<div class="modal"><${Stage} s=${s}/>
@@ -536,7 +575,8 @@ function initial(){
 
 function App(){
   const [me,setMe]=useState(initial),[quiet,setQuiet]=useState(false);
-  const s=useRoom(me.id);useShow(s);
+  const data=useRoom(me.id);useShow(data);
+  const bx=useBonus(data,me),s=data&&{...data,bonus:bx.b,bx};
   const go=m=>{m.id?localStorage.setItem('nyq',JSON.stringify(m)):localStorage.removeItem('nyq');history.replaceState(null,'',location.pathname);setMe(m)};
   const Screen={host:Host,player:Player,tv:TV}[me.role];
   return html`<${Fragment}>
