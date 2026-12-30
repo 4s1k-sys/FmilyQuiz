@@ -286,7 +286,11 @@ function Player({s,me}){
   const msg=won?`Correct answer! +${q.points}`:first?'You are first!':out?'Wrong answer!':room.buzzer_state==='claimed'?'Too late!':'';
   const press=()=>{navigator.vibrate?.(60);rpc('buzz',{p_room:room.id,p_attempt:room.attempt})};
   return html`<main class="phone"><p class="motto">${p.avatar} ${p.nickname}: ${p.total_score}</p>
-    ${room.status==='lobby'?html`<h2>Вы в игре!</h2><p>Ждём, когда ведущий начнёт.</p>`:board?html`<${Fragment}><h3>${msg}</h3><${Chooser} s=${s}/><${Board} s=${s}/><//>`
+    ${room.status==='lobby'?html`<h2>Вы в игре!</h2><p>Ждём, когда ведущий начнёт.</p>`:board?html`<${Fragment}>
+      <${Stage} s=${s}/>
+      <h3>${msg}</h3>
+      <p class="sub">Ожидайте, пока ведущий выберет следующий вопрос.</p>
+    <//>`
     :html`<${Fragment}>
       <${Stage} s=${s}/>
       <h3>${msg}</h3>
