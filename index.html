@@ -213,6 +213,24 @@ const VALUES=[100,200,300,400,500,600,700,800];
 
 // Новый набор вопросов для каждой создаваемой комнаты.
 const QUESTION_BANK=[["🎄 Новый год", [[100, "Какой стране принадлежит традиция украшать ёлку на Новый год?", "Германия"], [200, "Сколько ударов курантов обычно отсчитывают наступление Нового года?", "12"], [300, "Как называется популярный новогодний салат с горошком и колбасой?", "Оливье"], [400, "В какой стране принято съедать 12 виноградин под бой часов?", "Испания"], [500, "Как зовут главного помощника Деда Мороза?", "Снегурочка"], [600, "Какой календарь используется для определения даты китайского Нового года?", "Лунно-солнечный"], [700, "Как называется традиционный японский новогодний праздник?", "Сёгацу"], [800, "Как называется период празднования Нового года в Иране и некоторых странах Центральной Азии?", "Навруз / Наурыз"]]], ["🎬 Кино", [[100, "Как зовут мальчика из фильма «Один дома»?", "Кевин"], [200, "Кто сыграл Джека в фильме «Титаник»?", "Леонардо ДиКаприо"], [300, "Как называется страна, в которой живёт Чёрная Пантера?", "Ваканда"], [400, "Кто сыграл главного героя в фильме «Маска» 1994 года?", "Джим Керри"], [500, "Как называется первая часть фильма «Пираты Карибского моря»?", "«Проклятие Чёрной жемчужины»"], [600, "Кто режиссёр фильма «Аватар»?", "Джеймс Кэмерон"], [700, "Как зовут главного злодея в фильме «Мстители: Война бесконечности»?", "Танос"], [800, "Какой фильм получил рекордные 11 премий «Оскар» вместе с «Титаником» и «Бен-Гуром»?", "«Властелин колец: Возвращение короля»"]]], ["🇰🇿 Казахстан", [[100, "В каком году Казахстан получил независимость?", "1991"], [200, "Как называется национальная валюта Казахстана?", "Тенге"], [300, "Кто написал роман «Путь Абая»?", "Мухтар Ауэзов"], [400, "Как называется самое большое озеро Казахстана?", "Балхаш"], [500, "Кто был первым космонавтом Казахстана?", "Токтар Аубакиров"], [600, "Как называется древний город, в котором находится мавзолей Ходжи Ахмеда Ясави?", "Туркестан"], [700, "В каком году была перенесена столица Казахстана из Алматы в Акмолу?", "1997"], [800, "Как называлась первая столица Казахской АССР?", "Оренбург"]]], ["🎵 Музыка", [[100, "Сколько струн у стандартной гитары?", "6"], [200, "Какую группу называют исполнителем песни «Bohemian Rhapsody»?", "Queen"], [300, "Кто получил прозвище «Король поп-музыки»?", "Майкл Джексон"], [400, "Как называется песня, исполненная несколькими артистами вместе?", "Дуэт / совместный трек"], [500, "Кто написал «Лунную сонату»?", "Бетховен"], [600, "Как называется музыкальный инструмент с мехами и клавишами, популярный в народной музыке?", "Аккордеон"], [700, "Какой казахстанский певец известен песнями «Дайдидау» и «Ұмытылмас күн»?", "Димаш Кудайберген"], [800, "Как называется высший женский певческий голос?", "Сопрано"]]], ["🧠 Логика", [[100, "Продолжите ряд: 5, 10, 20, 40, ...", "80"], [200, "У трёх братьев есть одна сестра. Сколько всего детей в семье?", "4"], [300, "Что можно сломать, даже не прикасаясь к нему?", "Обещание"], [400, "У вас 10 свечей. Две погасли, остальные догорели. Сколько свечей осталось?", "2"], [500, "В семье пять сыновей, у каждого есть одна сестра. Сколько всего детей?", "6"], [600, "Какое число пропущено: 2, 6, 12, 20, 30, ...?", "42"], [700, "Есть три коробки с надписями «Яблоки», «Апельсины», «Смешанные». Все надписи неправильные. Сколько фруктов нужно достать минимум, чтобы определить содержимое всех коробок?", "Один"], [800, "У человека есть 8 одинаковых на вид шаров, один тяжелее остальных. Как найти его за два взвешивания?", "Разделить на 3, 3 и 2; взвесить тройки, затем сравнить два шара из нужной группы (если тяжёлый шар среди оставшихся двух — взвесить их)"]]], ["👨‍👩‍👧‍👦 Семья", [[100, "Как называют маму своего папы?", "Бабушка"], [200, "Кем приходится тебе сын родного брата твоего отца?", "Двоюродным братом"], [300, "Как называют родителей мужа со стороны жены?", "Свёкор и свекровь"], [400, "Кем приходится тебе муж родной сестры?", "Зять"], [500, "Как называют брата своей бабушки?", "Двоюродный дедушка"], [600, "Как называется муж сестры твоей мамы?", "Дядя"], [700, "Кем приходится тебе внучка твоего родного брата?", "Внучатой племянницей"], [800, "Как называют родителей невесты для родителей жениха?", "Сватьи / сваты"]]]];
+async function installQuestionBank(rounds){
+  if(rounds.length!==QUESTION_BANK.length)throw new Error('В комнате ожидалось 6 раундов. Проверьте настройки базы данных.');
+  for(let i=0;i<QUESTION_BANK.length;i++){
+    const [title,items]=QUESTION_BANK[i];
+    const round=rounds.find(r=>r.round_number===i+1);
+    if(!round)throw new Error('Не найден раунд №'+(i+1));
+    ok(await sb.from('rounds').update({title}).eq('id',round.id));
+    const old=ok(await sb.from('questions').select('id').eq('round_id',round.id));
+    const oldIds=old.map(q=>q.id);
+    if(oldIds.length)ok(await sb.from('question_answers').delete().in('question_id',oldIds));
+    ok(await sb.from('questions').delete().eq('round_id',round.id));
+    for(const [points,question,answer] of items){
+      const q=ok(await sb.from('questions').insert({round_id:round.id,question_text:question,points,question_order:points}).select().single());
+      ok(await sb.from('question_answers').insert({question_id:q.id,correct_answer:answer}));
+    }
+  }
+}
+
 function Board({s,qs,onPick}){
   const {rounds,room}=s;
   return html`<div class="grid">
@@ -264,23 +282,7 @@ function Home({go}){
       await auth();
       const room=await rpc('create_room');
       const rounds=ok(await sb.from('rounds').select().eq('room_id',room.id).order('round_number'));
-      if(rounds.length!==QUESTION_BANK.length)throw new Error('В комнате ожидалось 6 раундов. Проверьте настройки базы данных.');
-      for(let i=0;i<QUESTION_BANK.length;i++){
-        const round=rounds.find(r=>r.round_number===i+1);
-        if(!round)throw new Error('Не найден раунд №'+(i+1));
-        const old=ok(await sb.from('questions').select('id').eq('round_id',round.id));
-        const oldIds=old.map(q=>q.id);
-        if(oldIds.length)ok(await sb.from('question_answers').delete().in('question_id',oldIds));
-        ok(await sb.from('questions').delete().eq('round_id',round.id));
-        for(const [points,question,answer] of QUESTION_BANK[i][1]){
-          const q=ok(await sb.from('questions').insert({
-            round_id:round.id,question_text:question,points,question_order:points
-          }).select().single());
-          ok(await sb.from('question_answers').insert({
-            question_id:q.id,correct_answer:answer
-          }));
-        }
-      }
+      await installQuestionBank(rounds);
       go({role:'host',id:room.id});
     }catch(e){
       alert('Не удалось загрузить новый набор вопросов: '+(e.message||e));
@@ -361,7 +363,7 @@ function Host({s}){
   const judge=c=>rpc('judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});
   const adjust=(p,d)=>rpc('adjust_score',{p_player:p.id,p_points:d,p_reason:'ведущий',p_request:crypto.randomUUID()});
   const tv=html`<a href=${'?tv='+room.id} target="_blank">Открыть экран для телевизора</a>`;
-  if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<p class="sub">Нажмите на карточку, чтобы проверить вопрос и ответ</p><${Board} s=${s} qs=${qs} onPick=${c=>alert(c.question_text+'\n\nОтвет: '+ans[c.id])}/><${Editor} rounds=${rounds}/></main>`;
+  if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button class="line" onClick=${async()=>{try{await installQuestionBank(rounds);alert('Новые вопросы установлены!');location.reload()}catch(e){alert('Не удалось обновить вопросы: '+(e.message||e))}}}>Установить новые вопросы в эту комнату</button><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<p class="sub">Нажмите на карточку, чтобы проверить вопрос и ответ</p><${Board} s=${s} qs=${qs} onPick=${c=>alert(c.question_text+'\n\nОтвет: '+ans[c.id])}/><${Editor} rounds=${rounds}/></main>`;
   const show=x=>{setPeek(null);setHidden(null);act('show',x.id)},playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
   const open=q&&!board&&hidden!==q.id;
   return html`<main>
