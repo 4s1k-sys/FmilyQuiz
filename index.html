@@ -81,6 +81,13 @@ button.card.used{opacity:.15}
 .movie-image figcaption{padding:8px 4px 2px;color:var(--gold);font-size:.9em;letter-spacing:.04em}
 .modal>*{flex-shrink:0}.modal .board{max-width:760px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.bonus{position:fixed;inset:0;z-index:8;overflow:auto;display:flex;padding:20px 16px;background:#0B0B18f2}
+.bonus>div{margin:auto;width:100%;max-width:640px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:28px 18px;border:3px double var(--hi);border-radius:28px;background:linear-gradient(165deg,var(--c),#151529 75%);box-shadow:0 0 80px var(--c);animation:bz .7s cubic-bezier(.2,1.5,.4,1)}
+.bonus i{font-style:normal;font-size:clamp(70px,20vw,130px);line-height:1.1}
+.b-double{--c:#8a6a14}.b-luck{--c:#14663f}.b-action{--c:#8c2442}.b-swap{--c:#28408f}
+.x2{color:var(--hi);font-weight:700;border:2px solid var(--gold);border-radius:99px;padding:4px 16px}
+@keyframes bz{from{opacity:0;transform:scale(.6) rotate(-4deg)}}
+@media(prefers-reduced-motion:reduce){.bonus>div{animation:none}}
 </style>
 </head>
 <body>
@@ -134,6 +141,35 @@ const party=()=>{for(let i=0;i<160;i++)bits.push({x:cv.width/2,y:cv.height*.45,v
   requestAnimationFrame(draw);
 })();
 
+const chooser=s=>{const last=s.attempts.filter(a=>a.status==='correct').sort((a,b)=>b.claimed_at>a.claimed_at?1:-1)[0];return s.players.find(x=>x.id===last?.player_id)||s.players[0]};
+const doubled=(s,pid)=>s.bonus?.kind==='double'&&s.bonus.question_id===String(s.q?.id)&&(!pid||s.bonus.player_id===String(pid));
+const KIND={double:['✨','Двойные баллы'],luck:['🍀','Удача'],action:['🎭','Действие'],swap:['🔄','Обмен баллами']};
+function Bonus({s,me}){
+  const {bonus:b,players,room}=s,host=me.role==='host';
+  const [pick,setPick]=useState(null),[busy,setBusy]=useState(false);
+  const on=!!b&&b.status!=='done'&&room.status!=='lobby';
+  useEffect(()=>{setPick(null);if(on){beep([523,784,1047,1319]);party()}},[on&&b.id]);
+  useEffect(()=>{if(host&&on&&b.status==='chosen')rpc('bonus_next',{p_id:b.id,p_from:'chosen'})},[b?.id,b?.status]);
+  if(!on)return null;
+  const name=id=>{const p=players.find(x=>String(x.id)===id);return p?p.avatar+' '+p.nickname:'Команда'};
+  const mine=me.role==='player'&&String(me.pid)===b.player_id,swap=b.kind==='swap';
+  const run=async f=>{setBusy(true);try{await f()}finally{setBusy(false)}};
+  const next=()=>run(async()=>{await rpc('bonus_next',{p_id:b.id,p_from:b.status});await rpc('host_action',{p_room:room.id,p_action:'show',p_question:b.question_id})});
+  return html`<div class="bonus" role="dialog"><div class=${'b-'+b.kind} key=${b.id}>
+    <i>${KIND[b.kind][0]}</i><h2>${KIND[b.kind][1]}</h2><h3>${name(b.player_id)}</h3>
+    ${b.kind==='double'&&html`<p>Ответьте на следующий вопрос правильно и получите вдвое больше очков.</p>`}
+    ${b.kind==='luck'&&html`<h1>+${b.data.amount}</h1><p>Баллы уже на счёте.</p>`}
+    ${b.kind==='action'&&html`<h2>${b.data.task}</h2>`}
+    ${swap&&html`<p>${b.status==='applied'?'Балансы поменялись местами: '+name(b.player_id)+' и '+name(b.target_id):b.status==='chosen'?'Меняем баллы…':'Выберите команду для обмена всеми баллами.'}</p>
+      ${ranked(players).map(p=>{const id=String(p.id),can=b.status==='active'&&(mine||host)&&id!==b.player_id;return html`<button key=${id} class=${pick===id?'':'line'} disabled=${!can} onClick=${()=>setPick(id)}>${p.avatar} ${p.nickname}: ${p.total_score}</button>`})}
+      ${pick&&b.status==='active'&&html`<button disabled=${busy} onClick=${()=>run(()=>rpc('bonus_choose',{p_id:b.id,p_target:pick}))}>Подтвердить обмен с ${name(pick)}</button>`}`}
+    ${host?html`<${Fragment}>
+      ${b.status==='chosen'?html`<button onClick=${()=>rpc('bonus_next',{p_id:b.id,p_from:'chosen'})}>Повторить обмен</button>`
+      :html`<button class=${swap&&b.status==='active'?'line mini':''} disabled=${busy||room.status!=='playing'} onClick=${next}>${b.kind==='action'?'Выполнено':swap&&b.status==='active'?'Пропустить обмен':'Открыть вопрос'}</button>`}<//>`
+    :html`<p class="sub">${swap&&mine&&b.status==='active'?'Ваш ход!':'Вопрос откроет ведущий.'}</p>`}
+  </div></div>`;
+}
+
 // Состояние комнаты: Realtime плюс страховочный опрос
 function useRoom(id){
   const [s,set]=useState(null);
@@ -142,18 +178,19 @@ function useRoom(id){
     let seq=0,done=0,alive=true;
     const load=async()=>{
       const n=++seq;
-      const [room,players,rounds,attempts]=(await Promise.all([
+      const [room,players,rounds,attempts,bonuses]=(await Promise.all([
         sb.from('rooms').select().eq('id',id).maybeSingle(),
         sb.from('players').select().eq('room_id',id).order('joined_at'),
         sb.from('rounds').select().eq('room_id',id).order('round_number'),
-        sb.from('buzzer_attempts').select().eq('room_id',id)])).map(r=>r.data);
+        sb.from('buzzer_attempts').select().eq('room_id',id),
+        sb.from('bonuses').select().eq('room_id',id).neq('kind','none').order('id',{ascending:false}).limit(1)])).map(r=>r.data);
       const lost=!room||!players||!rounds||!attempts;document.body.classList.toggle('offline',lost);if(lost)return;
       const q=room.current_question_id?(await sb.from('questions').select().eq('id',room.current_question_id).maybeSingle()).data:null;
-      if(alive&&n>done){done=n;set({room,players,rounds,attempts,q})}
+      if(alive&&n>done){done=n;set({room,players,rounds,attempts,q,bonus:bonuses?.[0]})}
     };
     load();
     const ch=sb.channel('room-'+id);
-    ['rooms','players','buzzer_attempts'].forEach(table=>ch.on('postgres_changes',{event:'*',schema:'public',table},load));
+    ['rooms','players','buzzer_attempts','bonuses'].forEach(table=>ch.on('postgres_changes',{event:'*',schema:'public',table},load));
     ch.subscribe();
     const poll=setInterval(load,2000);
     return()=>{alive=false;clearInterval(poll);sb.removeChannel(ch)};
@@ -196,6 +233,7 @@ function Stage({s}){
   return html`<section class=${'board'+(live?' live':'')+(first?' lit':'')}><div>
     ${room.status==='paused'?html`<h2>Пауза</h2>`:!q?html`<h2>Get ready!</h2>`:html`<${Fragment}>
       <div class="sub">${round?.title}. ${q.points} баллов</div>
+      ${doubled(s)&&html`<div class="x2">✨ Двойные баллы: ${players.find(p=>String(p.id)===s.bonus.player_id)?.nickname}</div>`}
       <h2 class="pop" key=${q.id}>${q.question_text}</h2>
       ${round?.round_number===6&&MOVIE_CLUES[q.points]?MOVIE_CLUES[q.points].type==='rebus'?html`<div class="movie-rebus" aria-label="Ребус из эмодзи">${MOVIE_CLUES[q.points].items.map((emoji,i)=>html`<span key=${i}>${emoji}</span>`)}</div>`:html`<figure class="movie-image"><img src=${MOVIE_CLUES[q.points].src} alt="${MOVIE_CLUES[q.points].alt}" loading="eager" referrerpolicy="no-referrer"/><figcaption>Угадайте фильм по изображению</figcaption></figure>`:null}
       ${first?html`<h3 class="pop">${first.avatar} ${first.nickname} is first!</h3>`
@@ -325,8 +363,7 @@ function Board({s,qs,onPick}){
   </div>`;
 }
 function Chooser({s}){
-  const last=s.attempts.filter(a=>a.status==='correct').sort((a,b)=>b.claimed_at>a.claimed_at?1:-1)[0];
-  const p=s.players.find(x=>x.id===last?.player_id)||s.players[0];
+  const p=chooser(s);
   return p?html`<p class="motto">Карту выбирает ${p.avatar} ${p.nickname}</p>`:null;
 }
 const Strip=({players})=>html`<div class="bar strip">${ranked(players).map(p=>html`<span key=${p.id}>${p.avatar} ${p.nickname} <b>${p.total_score}</b></span>`)}</div>`;
@@ -398,7 +435,7 @@ function Player({s,me}){
   const won=mine.some(a=>a.status==='correct'),out=mine.some(a=>a.status==='wrong');
   const first=room.buzzer_state==='claimed'&&room.claimed_by===p.id;
   const ready=room.status==='playing'&&room.buzzer_state==='open'&&!out;
-  const msg=won?`Correct answer! +${q.points}`:first?'You are first!':out?'Wrong answer!':room.buzzer_state==='claimed'?'Too late!':'';
+  const msg=won?`Correct answer! +${q.points*(doubled(s,p.id)?2:1)}`:first?'You are first!':out?'Wrong answer!':room.buzzer_state==='claimed'?'Too late!':'';
   const press=()=>{navigator.vibrate?.(60);rpc('buzz',{p_room:room.id,p_attempt:room.attempt})};
   return html`<main class="phone"><p class="motto">${p.avatar} ${p.nickname}: ${p.total_score}</p>
     ${room.status==='lobby'?html`<h2>Вы в игре!</h2><p>Ждём, когда ведущий начнёт.</p>`:board?html`<${Fragment}>
@@ -443,11 +480,15 @@ function Host({s}){
     sb.from('question_answers').select().then(r=>setAns(Object.fromEntries(ok(r).map(a=>[a.question_id,a.correct_answer]))));
   },[room.id,room.status]);
   const act=(a,id=null)=>rpc('host_action',{p_room:room.id,p_action:a,p_question:id});
-  const judge=c=>rpc('judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});
+  const judge=c=>rpc('bonus_judge',{p_room:room.id,p_attempt:room.attempt,p_correct:c});
   const adjust=(p,d)=>rpc('adjust_score',{p_player:p.id,p_points:d,p_reason:'ведущий',p_request:crypto.randomUUID()});
   const tv=html`<a href=${'?tv='+room.id} target="_blank">Открыть экран для телевизора</a>`;
   if(room.status==='lobby')return html`<main><${Lobby} s=${s} host=${true}/><button class="line" onClick=${async()=>{try{await installQuestionBank(rounds);alert('Новые вопросы установлены!');location.reload()}catch(e){alert('Не удалось обновить вопросы: '+(e.message||e))}}}>Установить новые вопросы в эту комнату</button><button disabled=${!players.length} onClick=${()=>act('start')}>Начать игру</button>${tv}<p class="sub">Нажмите на карточку, чтобы проверить вопрос и ответ</p><${Board} s=${s} qs=${qs} onPick=${c=>alert(c.question_text+'\n\nОтвет: '+ans[c.id])}/><${Editor} rounds=${rounds}/></main>`;
-  const show=x=>{setPeek(null);setHidden(null);act('show',x.id)},playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
+  const show=async x=>{setPeek(null);setHidden(null);
+    const {data,error}=await sb.rpc('bonus_roll',{p_room:String(room.id),p_question:String(x.id),p_player:String(chooser(s)?.id)});
+    if(error)alert('Бонусы недоступны ('+error.message+'). Проверьте bonus.sql. Открываю вопрос без бонуса.');
+    if(error||data.status==='done')act('show',x.id)};
+  const playing=room.status==='playing',claimed=room.buzzer_state==='claimed';
   const open=q&&!board&&hidden!==q.id;
   return html`<main>
     ${q&&!board&&!open&&html`<button onClick=${()=>setHidden(null)}>Вернуться к вопросу</button>`}
@@ -503,7 +544,7 @@ function App(){
       :me.role==='join'?html`<${Join} me=${me} go=${go}/>`
       :!s||s.room.id!==me.id?html`<main><h2>Подключаемся…</h2><button class="line" onClick=${()=>go({role:'home'})}>На главную</button></main>`
       :s.room.status==='finished'?html`<${Final} s=${s} go=${go}/>`
-      :html`<${Screen} s=${s} me=${me}/>`}
+      :html`<${Fragment}><${Screen} s=${s} me=${me}/><${Bonus} s=${s} me=${me}/><//>`}
     <${Splash} s=${s}/>
     <button class="line mini sound" onClick=${()=>{muted=!quiet;setQuiet(!quiet)}}>${quiet?'Звук выключен':'Звук включён'}</button>
   <//>`;
